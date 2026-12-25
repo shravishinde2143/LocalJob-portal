@@ -1,171 +1,526 @@
 # LocalJob Portal
 
-A local job portal. **Workers** find jobs near them and **shopkeepers** post jobs for their business.
-The UI is available in English, Hindi and Marathi.
+**Find work near home. Hire from your neighbourhood.**
 
-- `backend/`: FastAPI + SQLAlchemy + SQLite (`nearjob.db`)
-- `frontend/`: React 19 + Vite + Tailwind CSS
+A local job portal where **workers** find jobs close to where they live, and **shopkeepers** post jobs for their business. Built for India: phone number login with SMS codes, English / Hindi / Marathi on every screen, and verified shops so workers stay safe from fake job posts.
 
-## Running locally
+![Python](https://img.shields.io/badge/Python-3.12+-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.128-009688?logo=fastapi&logoColor=white)
+![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![Vite](https://img.shields.io/badge/Vite-7-646CFF?logo=vite&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-SQLAlchemy_2-003B57?logo=sqlite&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-117_passing-brightgreen)
 
-**Backend** (http://localhost:8000, API docs at http://localhost:8000/docs)
+---
+
+## Table of Contents
+
+1. [Project Overview](#project-overview)
+2. [Problem Statement](#problem-statement)
+3. [Key Features](#key-features)
+4. [Technology Stack](#technology-stack)
+5. [Project Architecture](#project-architecture)
+6. [System Workflow](#system-workflow)
+7. [Folder Structure](#folder-structure)
+8. [Prerequisites](#prerequisites)
+9. [Installation](#installation)
+10. [Environment Variables](#environment-variables)
+11. [How to Run the Project](#how-to-run-the-project)
+12. [API Documentation](#api-documentation)
+13. [Screenshots](#screenshots)
+14. [Database Structure](#database-structure)
+15. [AI Model Details](#ai-model-details)
+16. [Testing](#testing)
+17. [Future Improvements](#future-improvements)
+18. [Challenges and Solutions](#challenges-and-solutions)
+19. [Author](#author)
+20. [Repository](#repository)
+21. [License](#license)
+
+---
+
+## Project Overview
+
+LocalJob Portal connects two groups who usually find each other only by word of mouth:
+
+- **Workers** (shop helpers, cashiers, cooks, delivery riders, cleaners, security guards and more) browse jobs, see how far each one is from home, and apply in a few taps.
+- **Shopkeepers** post jobs, review applicants, and accept or reject them. Phone numbers are shared only after a shopkeeper accepts, so both sides can then call or WhatsApp each other.
+
+Every shop is verified before its jobs become visible: the shopkeeper uploads shop photos and an electricity bill, and **Claude (Anthropic's AI)** reads the bill while the app's own rules decide whether the shop is real.
+
+## Problem Statement
+
+Local, everyday jobs in Indian towns and cities are mostly filled informally, through a board outside the shop or a friend of a friend. That creates real problems:
+
+- **Workers can't see what's available nearby**, so they miss jobs a short walk away or travel far for low pay.
+- **Most job sites don't fit these users.** They expect an email address, a CV and English, while many workers use a phone number and WhatsApp and are more comfortable in Hindi or Marathi.
+- **Fake job posts put workers at risk**, especially women, when anyone can post a job under any shop name.
+- **Small shops have no simple way to hire** people from their own area.
+
+LocalJob Portal solves this with phone-based sign-up, distance-sorted job search, three languages, and verified shops.
+
+## Key Features
+
+**For workers**
+- Sign up and log in with a mobile number and a 6-digit SMS code (no password, no email)
+- Browse and search jobs with filters: category, work type, "women preferred" / "men preferred" / anyone
+- See the distance to every job; sort nearest first or limit to 2 / 5 / 10 / 25 km
+- Share GPS, or type an area or pincode for an approximate location
+- Apply with an optional message, withdraw a pending application, and track its status
+- After being accepted, call or WhatsApp the shop in one tap
+
+**For shopkeepers**
+- Quick sign-up: shop name, owner, mobile number, type of business and address
+- Post, edit, close, reopen and delete jobs
+- Review applicants and accept or reject them; see a worker's number only after accepting
+- Verify the shop with 2–3 photos and an electricity bill (a rent agreement for rented shops)
+
+**Trust, safety and privacy**
+- Jobs from unverified shops are hidden from workers
+- Changing the shop name, owner or address after verification requires a new check
+- Electricity bills and rent agreements are checked in memory and **never saved**
+- Hidden photo data (including GPS) is removed from uploaded shop photos
+- Only the last 4 digits of a worker's Aadhaar number are stored
+- Login codes and session tokens are stored only as hashes
+
+**Accessibility**
+- Full English, Hindi (हिंदी) and Marathi (मराठी) on every screen, in simple everyday words
+- Mobile-first design for phone users
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| Frontend | React 19, React Router 7, Vite 7, Tailwind CSS 4, Axios |
+| Backend | Python, FastAPI 0.128, Uvicorn, Pydantic |
+| Database | SQLite with SQLAlchemy 2.0 ORM |
+| SMS login codes | Twilio Verify |
+| Shop verification (AI) | Anthropic Claude API (structured outputs) |
+| Maps and geocoding | Browser Geolocation API, OpenStreetMap Nominatim |
+| Image processing | Pillow |
+| Testing | pytest, FastAPI TestClient |
+| Code quality | ESLint |
+
+## Project Architecture
+
+```mermaid
+flowchart LR
+    subgraph Client["Browser (phone or desktop)"]
+        UI["React app<br/>Vite + Tailwind<br/>EN / HI / MR"]
+    end
+
+    subgraph Server["FastAPI backend"]
+        API["REST API<br/>routers: auth, workers,<br/>shopkeepers, jobs,<br/>applications, geo"]
+        OTP["otp.py<br/>codes, limits, expiry"]
+        BILL["bill_check.py<br/>background shop check"]
+        GEO["geocode.py<br/>approximate locations"]
+        DB[("SQLite<br/>nearjob.db")]
+        FILES[["uploads/shop_photos"]]
+    end
+
+    TWILIO["Twilio Verify<br/>(SMS codes)"]
+    CLAUDE["Anthropic Claude API<br/>(reads bills)"]
+    OSM["OpenStreetMap<br/>Nominatim"]
+
+    UI -- "HTTPS / JSON<br/>Bearer token" --> API
+    API --> OTP --> TWILIO
+    API --> BILL --> CLAUDE
+    API --> GEO --> OSM
+    API --> DB
+    BILL --> DB
+    API --> FILES
+```
+
+## System Workflow
+
+### Overall user journey
+
+```mermaid
+flowchart TD
+    H[Home page] --> FJ["Find Jobs"]
+    H --> PJ["Post a Job"]
+    H --> R["Register / Login"]
+
+    R --> W["Worker"]
+    R --> S["Shopkeeper"]
+
+    W --> WO["Mobile number + SMS code"] --> WD["Worker dashboard"]
+    WD --> BJ["Browse jobs by distance"] --> AP["Apply"] --> WT["Wait for shopkeeper"]
+    WT -->|Accepted| CW["Call / WhatsApp the shop"]
+
+    S --> SO["Mobile number + SMS code"] --> SD["Shopkeeper dashboard"]
+    SD --> V["Verify shop: photos + electricity bill"]
+    V -->|Verified| JV["Jobs visible to workers"]
+    SD --> P["Post jobs"] --> RV["Review applicants"] -->|Accept| CS["Call / WhatsApp the worker"]
+```
+
+### Login with an SMS code
+
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant F as React app
+    participant B as FastAPI
+    participant T as Twilio Verify
+
+    U->>F: Enter mobile number
+    F->>B: POST /auth/send-otp
+    B->>T: Start verification (SMS)
+    T-->>U: SMS with 6-digit code
+    U->>F: Enter code
+    F->>B: POST /auth/login
+    B->>T: Check code
+    T-->>B: approved
+    B-->>F: Session token (valid 30 days)
+```
+
+### Shop verification
+
+```mermaid
+sequenceDiagram
+    actor S as Shopkeeper
+    participant B as FastAPI
+    participant C as Claude API
+
+    S->>B: Upload photos + electricity bill (/verify)
+    B-->>S: Status "checking"
+    B->>C: Bill (+ rent agreement) and shop details
+    C-->>B: Structured reading (name, address, date, consumer no.)
+    B->>B: Apply rules (match, age, edits, duplicates)
+    B-->>S: "verified" (jobs go live) or "rejected" with reasons
+```
+
+## Folder Structure
+
+```
+LocalJob_portal/
+├── backend/
+│   ├── main.py               # App setup, CORS, table creation, routers
+│   ├── config.py             # Loads backend/.env
+│   ├── database.py           # SQLAlchemy engine and sessions
+│   ├── models.py             # Database tables
+│   ├── sessions.py           # Login tokens, role checks (worker / shopkeeper)
+│   ├── otp.py                # 6-digit codes: limits, expiry, attempts
+│   ├── sms_service.py        # Twilio Verify connection
+│   ├── bill_check.py         # Shop verification with Claude + rules
+│   ├── photos.py             # Shop photo checks, resizing, EXIF removal
+│   ├── validators.py         # Phone and Aadhaar checks
+│   ├── geo.py, geocode.py    # Distances and address lookup
+│   ├── locations.py          # Background location filling
+│   ├── router/               # API endpoints
+│   │   ├── auth.py  worker.py  shopkeeper.py
+│   │   └── job.py  application.py  places.py
+│   ├── tests/                # pytest suite (117 tests)
+│   ├── requirements.txt
+│   ├── requirements-dev.txt
+│   └── .env.example          # Template for secret keys
+├── frontend/
+│   ├── src/
+│   │   ├── App.jsx           # Routes and login state
+│   │   ├── components/       # Forms, dashboards, cards, OTP screen
+│   │   ├── pages/            # Jobs, job details, post job, profile, verify
+│   │   ├── i18n/             # en.js, hi.js, mr.js translations
+│   │   └── services/api.js   # All calls to the backend
+│   ├── package.json
+│   └── vite.config.js
+├── docs/screenshots/
+└── README.md
+```
+
+## Prerequisites
+
+- **Python** 3.12 or newer
+- **Node.js** 20 or newer (with npm)
+- **Git**
+- Optional, for real SMS: a **Twilio** account with a Verify service
+- Optional, for shop verification: an **Anthropic API key**
+
+Without the optional keys the app still runs: login codes are printed in the backend terminal (test mode), and shop checks report "try again".
+
+## Installation
+
+```bash
+git clone https://github.com/shravishinde2143/LocalJob-portal.git
+cd LocalJob-portal
+```
+
+**Backend**
 
 ```bash
 cd backend
-python -m venv env              # first time only
-env\Scripts\activate            # Windows (macOS/Linux: source env/bin/activate)
-pip install -r requirements.txt # first time only
-fastapi dev main.py
+python -m venv env
+env\Scripts\activate          # Windows
+# source env/bin/activate     # macOS / Linux
+pip install -r requirements.txt
 ```
 
-**Frontend** (http://localhost:5173)
+**Frontend**
 
 ```bash
 cd frontend
-npm install                     # first time only
-npm run dev
+npm install
 ```
 
-Run both at the same time. The backend only accepts requests from `localhost:5173` (CORS).
+## Environment Variables
 
-## Phone login (SMS OTP)
+Copy `backend/.env.example` to `backend/.env` and fill in the values. Never commit `.env`; it is listed in `.gitignore`.
 
-Accounts use an Indian **mobile number**, not email. Registration and login both use a 6-digit
-code sent by SMS through **Twilio Verify** (`backend/sms_service.py`, `backend/otp.py`).
-Twilio makes, sends and checks the code, and handles India's SMS (DLT) rules.
+| Variable | Required | Where to find it |
+|---|---|---|
+| `TWILIO_ACCOUNT_SID` | For real SMS | Twilio Console home page (starts with `AC`) |
+| `TWILIO_AUTH_TOKEN` | For real SMS | Twilio Console home page |
+| `TWILIO_VERIFY_SERVICE_SID` | For real SMS | Twilio Console → Verify → Services (starts with `VA`) |
+| `ANTHROPIC_API_KEY` | For shop verification | [platform.claude.com](https://platform.claude.com/settings/keys) |
 
-- **Real SMS:** add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_VERIFY_SERVICE_SID` to
-  `backend/.env` (the steps are in `backend/.env.example`) and restart the backend. A Twilio
-  trial account can only text numbers you add as Verified Caller IDs in the Twilio console.
-  Never share or commit the `.env` file.
-- **Test mode (no Twilio keys yet):** the code is printed in the backend terminal instead:
-  look for `[TEST MODE] OTP for ...`. The website shows a yellow "Test mode" note.
-- After a shopkeeper **accepts** an applicant, both see each other's number with "Call" and
-  "WhatsApp" buttons. Before that, numbers stay hidden.
+> **Twilio trial accounts** can only send codes to numbers added under *Phone Numbers → Manage → Verified Caller IDs*.
 
-**Database:** the switch from email to phone needs a new database. The old one was kept as
-`backend/nearjob.email-backup.db`. If the backend says "This database is from before phone
-login", rename `backend/nearjob.db` and start it again.
+## How to Run the Project
 
-## Shop verification (electricity bill + shop photos)
+Run the backend and frontend at the same time, in two terminals.
 
-Workers only see jobs from **verified** shops, so fake shops can't post jobs.
-
-- Shopkeeper sign-up asks only for the shop name, owner, mobile number, type of business and
-  address. Their dashboard then shows **"Verify my shop"**, which opens `/verify`.
-- At `/verify` the shopkeeper adds **2 or 3 shop photos** and their **electricity bill**
-  (photo or PDF, plus the electricity company and consumer number). The bill proves the shop's exact location.
-- **Rented shops** tick "My shop is rented" and also upload their **rent agreement**, because their bill is
-  usually in the landlord's name. The agreement proves the shopkeeper runs the shop.
-- Claude (Anthropic API) reads the documents in the background (`backend/bill_check.py`). Our own rules then
-  decide:
-  - Bill: the consumer number must match, the bill must be from the last 3 months, the address must match the
-    shop, there must be no signs of editing, and the bill must not already be used by another shop.
-  - Owner: the bill's name must match the owner or shop. For a rented shop, the agreement's tenant must match
-    the owner, its landlord must match the bill's name, its address must match the shop, and it must not have ended.
-  - A shop gets 5 checks a day.
-- If any rule fails, the shopkeeper sees the reason on their dashboard and uploads again at `/verify`.
-  Their jobs stay hidden from workers until the shop is verified.
-- Changing the shop name, owner name or address later means the shop has to be verified again.
-- **The bill and rent agreement are never saved**: they're only kept in memory while they're checked. Only the company name and
-  consumer number are kept. Shop photos are public (workers see them on job posts) and are saved in
-  `backend/uploads/shop_photos/`, with the phone's hidden photo data (including GPS) removed.
-
-**Setup:** put an Anthropic API key in `backend/.env` as `ANTHROPIC_API_KEY=...` (see `.env.example`)
-and restart the backend. Without it, every bill check fails and shows "try again".
-
-## Website flow
-
-```
-                          Home page
-        ┌───────────────────┼─────────────────────┐
-        │                   │                     │
-   "Find Jobs" card    "Post Job" card     Navbar Login / Register
-   "Build My Profile"       │                     │
-        │                   │              Choose account type
-        ▼                   ▼              (Worker / Shopkeeper)
- Worker Registration  Shopkeeper Registration     │
-        │                   │                     │
-        ▼                   ▼                     │
- Worker Dashboard     Shopkeeper Dashboard        │
-                                          ┌───────┴────────┐
-                                          ▼                ▼
-                                    Worker Login    Shopkeeper Login
-                                    (phone + OTP)    (phone + OTP)
-                                          │                │
-                                          ▼                ▼
-                                   Worker Dashboard  Shopkeeper Dashboard
-
-Registration also asks for an SMS code before the account is created.
-A new shop's jobs stay hidden until the shop is verified at /verify.
-```
-
-| Page | URL |
-|---|---|
-| Home | `/` |
-| Choose Worker / Shopkeeper | `/login`, `/register` |
-| Login | `/login/worker`, `/login/shopkeeper` |
-| Registration | `/register/worker`, `/register/shopkeeper` |
-| Dashboard (logged-in users only) | `/dashboard` |
-| Edit your profile | `/profile/edit` |
-| All jobs with search and filters | `/jobs` (e.g. `/jobs?category=Delivery&gender=women`) |
-| One job with full description | `/jobs/:id` |
-| Post / edit a job (shopkeepers only) | `/jobs/new`, `/jobs/:id/edit` |
-| Applicants for a job (job owner only) | `/jobs/:id/applicants` |
-| Verify the shop with an electricity bill (shopkeepers only) | `/verify` |
-
-After login or registration the user stays logged in for 30 days, even after a page refresh,
-until they click Logout. Logged-in users who open a login or register page are sent to their dashboard.
-
-Every screen has a "Cancel & Go Back" link back to the home page. The language switch (EN / HI / MR) is in the navbar.
-
-## Progress
-
-| Feature | Status |
-|---|---|
-| Home page, job cards, translations | Done |
-| Worker / Shopkeeper registration (form + API + database) | Done |
-| Worker / Shopkeeper dashboards | Done |
-| Phone number login with SMS code (Twilio Verify), stays logged in after refresh | Done |
-| Page URLs (Back button, refresh, bookmarks work) | Done |
-| Post, edit, close/reopen, delete jobs (shopkeeper) | Done |
-| Latest open jobs on home page and worker dashboard | Done |
-| "Who can apply" on jobs (anyone / women preferred / men preferred) | Done |
-| Jobs page with search and filters, job details page | Done |
-| Apply for a job, withdraw, see status (worker) | Done |
-| See applicants, accept / reject (shopkeeper); phone numbers shared only after accept | Done |
-| Edit profile (worker and shopkeeper; phone number and Aadhaar locked) | Done |
-| GPS: shop/job location, distance on jobs, nearest first, within 2/5/10/25 km | Done |
-| Approximate distance from typed addresses / area / pincode when GPS isn't shared | Done |
-| Full English / Hindi / Marathi on every page (simple everyday language) | Done |
-| Shop verification with electricity bill (checked by Claude); jobs hidden until verified | Done |
-| 2–3 shop photos (added at `/verify`), shown to workers on job cards and job pages | Done |
-| Profile icon menu: My profile, Edit profile, Logout, Delete account | Done |
-| Backend tests: login, OTP, permissions, shop verification | Done |
-
-## Tests
-
-The backend has automated tests in `backend/tests/` for login, OTP codes, permissions and
-shop verification. They use a throwaway database and never send an SMS, call Claude or look
-up addresses, so they're free and safe to run any time.
+**Terminal 1: backend** (http://localhost:8000)
 
 ```bash
 cd backend
 env\Scripts\activate
-pip install -r requirements-dev.txt   # first time only
+fastapi dev main.py
+```
+
+**Terminal 2: frontend** (http://localhost:5173)
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open **http://localhost:5173**. In test mode (no Twilio keys), look for `[TEST MODE] OTP for ...` in the backend terminal to get the login code.
+
+> Browsers share GPS only on `localhost` or `https://` sites, so a live deployment must use HTTPS.
+
+## API Documentation
+
+Interactive docs (Swagger UI) are available at **http://localhost:8000/docs** while the backend runs.
+Requests send form data; protected routes need the header `Authorization: Bearer <token>`.
+
+**Auth**
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/auth/send-otp` | Public | Send a 6-digit code to a phone (`register` or `login`) |
+| POST | `/auth/login` | Public | Log in with phone + code; returns a token |
+| GET | `/auth/me` | Logged in | Current user and role |
+| POST | `/auth/logout` | Logged in | End this session |
+
+**Workers**
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/workers/register` | Public | Create a worker account (needs the code) |
+| PUT | `/workers/me` | Worker | Edit profile |
+| DELETE | `/workers/me` | Worker | Delete account and applications |
+
+**Shopkeepers**
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/shopkeepers/register` | Public | Create a shop account (basic details + code) |
+| PUT | `/shopkeepers/me` | Shopkeeper | Edit shop details |
+| DELETE | `/shopkeepers/me` | Shopkeeper | Delete shop, jobs and photos |
+| POST | `/shopkeepers/me/verification` | Shopkeeper | Upload electricity bill (and rent agreement) |
+| POST | `/shopkeepers/me/photos` | Shopkeeper | Add shop photos (2–3 in total) |
+| DELETE | `/shopkeepers/me/photos/{id}` | Shopkeeper | Remove a photo |
+
+**Jobs**
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/jobs` | Public | Open jobs from verified shops; search, filters, distance |
+| GET | `/jobs/mine` | Shopkeeper | Own jobs with applicant counts |
+| GET | `/jobs/{id}` | Public | One job |
+| POST | `/jobs` | Shopkeeper | Post a job |
+| PUT | `/jobs/{id}` | Job owner | Edit a job |
+| PATCH | `/jobs/{id}/status` | Job owner | Close or reopen |
+| DELETE | `/jobs/{id}` | Job owner | Delete a job |
+
+**Applications**
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| POST | `/jobs/{id}/apply` | Worker | Apply for a job |
+| GET | `/applications/mine` | Worker | Own applications |
+| DELETE | `/applications/{id}` | Worker | Withdraw a pending application |
+| GET | `/jobs/{id}/applications` | Job owner | Applicants for a job |
+| PATCH | `/applications/{id}/status` | Job owner | Accept, reject, or move back to pending |
+
+**Location**
+
+| Method | Endpoint | Access | Description |
+|---|---|---|---|
+| GET | `/geo/search?q=` | Public | Area name or pincode → approximate position |
+
+## Screenshots
+
+| Home page | Home page in Hindi |
+|---|---|
+| ![Home page](docs/screenshots/home.jpg) | ![Home page in Hindi](docs/screenshots/home-hindi.jpg) |
+
+| Shopkeeper registration | Worker login with mobile number |
+|---|---|
+| ![Shopkeeper registration](docs/screenshots/shopkeeper-registration.jpg) | ![Worker login](docs/screenshots/worker-login.jpg) |
+
+**Job search results**
+
+![Job search results](docs/screenshots/jobs.jpg)
+
+## Database Structure
+
+```mermaid
+erDiagram
+    SHOPKEEPERS ||--o{ JOBS : posts
+    SHOPKEEPERS ||--o{ SHOP_PHOTOS : has
+    JOBS ||--o{ APPLICATIONS : receives
+    WORKERS ||--o{ APPLICATIONS : sends
+
+    WORKERS {
+        int id PK
+        string full_name
+        int age
+        int experience_years
+        string phone UK
+        string address
+        string skills
+        string work_types
+        string aadhaar_last4
+        float home_latitude
+        float home_longitude
+    }
+    SHOPKEEPERS {
+        int id PK
+        string shop_name
+        string owner_name
+        string phone UK
+        string category
+        string address
+        float latitude
+        float longitude
+        string verification_status
+        string verification_reasons
+        string electricity_company
+        string consumer_number
+        int bill_checks
+    }
+    SHOP_PHOTOS {
+        int id PK
+        int shopkeeper_id FK
+        string filename
+    }
+    JOBS {
+        int id PK
+        int shopkeeper_id FK
+        string title
+        string category
+        string work_type
+        int openings
+        int pay_amount
+        string pay_period
+        string location
+        float latitude
+        float longitude
+        string gender_preference
+        string status
+    }
+    APPLICATIONS {
+        int id PK
+        int job_id FK
+        int worker_id FK
+        string message
+        string status
+    }
+```
+
+Two supporting tables are not drawn above:
+- **`user_sessions`**: login sessions (token hash, role, user id, expiry)
+- **`phone_otps`**: pending codes (phone, role, purpose, attempts, expiry)
+
+A worker can apply to a job only once (unique `job_id` + `worker_id`).
+
+## AI Model Details
+
+Shop verification uses **Claude** (`claude-opus-5-5`) through the Anthropic API. This is not a trained ML model: it uses a hosted AI model to read documents, plus the app's own rules to make the decision.
+
+| Step | What happens |
+|---|---|
+| Input | Electricity bill (photo or PDF), optional rent agreement, and the details the shopkeeper typed |
+| Pre-processing | Images are rotated upright, resized to at most 2400 px and converted to JPEG, all in memory |
+| AI reading | Claude returns a **structured output** (Pydantic schema): company, consumer number, name, address, bill date, whether the name and address match, and signs of editing |
+| Decision rules | The bill must be an electricity bill, readable, have a matching consumer number, be from the last 3 months, match the shop address, show no edits, and not already verify another shop. The owner is proven by the bill's name, or for rented shops by a valid rent agreement linking tenant and landlord |
+| Output | `verified`, or `rejected` with reason codes the website translates into all 3 languages |
+| Limits | 5 checks per shop per day (each is a paid API call); failed API calls aren't counted |
+| Privacy | Documents are never written to disk or the database |
+| Safety | Text inside a document is treated as data; a document that addresses the checker is marked suspicious |
+
+## Testing
+
+The backend has **117 automated tests** (pytest) covering:
+
+| Area | Tests | Examples |
+|---|---|---|
+| OTP codes | 33 | Phone number formats, wrong-code limit, expiry, one-time use, resend wait, Twilio success and failure |
+| Login | 15 | Registration, login, logout, 30-day session expiry, hashed tokens, account deletion |
+| Permissions | 26 | Logged-out access, worker vs shopkeeper actions, other users' jobs and applications, phone shared only after accept |
+| Shop verification | 43 | Hidden jobs until verified, photo and bill rules, daily limit, duplicate bills, every bill and rent-agreement rule |
+
+The tests use a throwaway database and fake the SMS, AI and map services, so they are free and safe to run.
+
+```bash
+cd backend
+env\Scripts\activate
+pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-**Translations** live in `frontend/src/i18n/` (`en.js`, `hi.js`, `mr.js`). To change a word,
-edit it in all three files under the same key. Categories, work types and statuses are saved
-in English in the database and only translated on screen, so search and filters work in every language.
-Server error messages are translated through `i18n/serverMessages.js`.
+Frontend linting: `cd frontend && npm run lint`
 
-**Approximate locations:** when there's no GPS, the backend looks the address up with
-OpenStreetMap's free Nominatim service (`backend/geocode.py`), only if it has a pincode or at
-least "area, city". Distances from these show as "about 3 km". Nominatim allows 1 request per
-second, so a busy live site should switch to a paid geocoding service.
+## Future Improvements
 
-**About GPS:** browsers only share location on `localhost` or on an `https://` site,
-so the live website must use HTTPS. A worker's own location is kept only in their
-browser; shop and job locations are saved on the server.
+- **Notifications**: SMS or WhatsApp alerts when an application is accepted
+- **Database migrations** with Alembic, and PostgreSQL for production
+- **Rate limiting** per visitor on code requests, and not revealing whether a number is registered
+- **Background job queue** (e.g. Celery or RQ) so shop checks survive a server restart
+- **Worker verification** through a proper KYC provider
+- **Deployment** with HTTPS, a paid geocoding service, and CI that runs the tests on every push
+- **Frontend tests** and a mobile app (PWA)
+- Ratings and reviews after a job is completed
+
+## Challenges and Solutions
+
+| Challenge | Solution |
+|---|---|
+| Many target users don't use email | Switched to mobile number login with SMS codes and contact by phone / WhatsApp |
+| India's SMS rules (DLT registration) make sending OTPs hard | Used **Twilio Verify**, which handles the registration and code checking |
+| Fake shops could post jobs and put workers at risk | Jobs stay hidden until the shop passes an electricity bill check read by Claude and judged by strict rules |
+| Rented shops' bills are in the landlord's name | Added an optional rent agreement check linking tenant, landlord and address |
+| Bills are sensitive documents | Checked only in memory and never stored; only the company and consumer number are kept |
+| Phone photos contain hidden GPS data | Every shop photo is re-saved, which removes EXIF data |
+| Workers who don't share GPS still need distances | Approximate locations from the address or pincode via OpenStreetMap, labelled "about X km" |
+| Free geocoding allows only 1 request per second | Lookups run in the background after saving, with caching |
+| Search and filters must work in every language | Categories and statuses are stored in English and translated only on screen |
+| A long sign-up form made shopkeepers give up | Sign-up asks only basic details; verification happens afterwards from the dashboard |
+
+## Author
+
+**Shravani Shinde**
+GitHub: [@shravishinde2143](https://github.com/shravishinde2143)
+
+## Repository
+
+**https://github.com/shravishinde2143/LocalJob-portal**
+
+Issues and suggestions are welcome through [GitHub Issues](https://github.com/shravishinde2143/LocalJob-portal/issues).
+
+## License
+
+**Copyright © 2026 Shravani Shinde. All rights reserved.**
+
+The source code is shared for viewing and evaluation only. No permission is granted to copy, modify, distribute or use it, in whole or in part, without written permission from the author.
