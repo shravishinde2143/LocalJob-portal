@@ -1,0 +1,12 @@
+# Secrets (email password)
+.env
+
+# Virtual environment and Python cache
+env/
+__pycache__/
+
+# Local database
+*.db
+
+# Uploaded shop photos
+uploads/

@@ -1,0 +1,28 @@
+# Secrets: Twilio and Anthropic keys
+.env
+.env.*
+!.env.example
+
+# Databases (user accounts and test data)
+*.db
+*.sqlite
+
+# Uploaded shop photos
+backend/uploads/
+
+# Python
+backend/env/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend
+node_modules/
+dist/
+
+# Editor and OS files
+.vscode/*
+!.vscode/launch.json
+.idea/
+.DS_Store
+Thumbs.db
